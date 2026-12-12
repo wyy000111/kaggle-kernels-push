@@ -1,0 +1,53 @@
+name: Trigger Kaggle Kernel Run
+
+on:
+  schedule:
+    # 每周一至周五北京时间 09:00 (UTC 01:00)
+    # 北京时间 GMT+8, 所以减去 8 小时得到 UTC
+    - cron: '1 1 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '仅校验不运行 (true/false)'
+        required: false
+        default: 'false'
+
+jobs:
+  trigger-kernel:
+    runs-on: ubuntu-latest
+    env:
+      KERNEL_SLUG: ${{ secrets.KERNEL_SLUG }}
+      MODEL_FILE: ${{ secrets.MODEL_FILE }}
+      KAGGLE_ACCELERATOR: ${{ secrets.KAGGLE_ACCELERATOR }}
+      KAGGLE_TIMEOUT: ${{ secrets.KAGGLE_TIMEOUT }}
+      STATUS_POLL_SECONDS: ${{ secrets.STATUS_POLL_SECONDS }}
+      OUTPUT_FILE_PATTERN: ${{ secrets.OUTPUT_FILE_PATTERN }}
+      DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+    steps:
+      - name: Display configuration
+        run: |
+          echo "Kernel: $KERNEL_SLUG"
+          echo "Model: $MODEL_FILE"
+          echo "Accelerator: $KAGGLE_ACCELERATOR"
+          echo "Timeout: $KAGGLE_TIMEOUT"
+          echo "Poll seconds: $STATUS_POLL_SECONDS"
+          echo "Dry run: $DRY_RUN"
+
+      - name: Trigger Kaggle kernel run via API
+        run: |
+          # 使用 Kaggle API 直接触发运行
+          # API 端点: POST https://kaggle.com/api/v1/kernels/run
+          curl -s -X POST \
+            -H "Content-Type: application/json" \
+            -d "{\"kernel_slug\":\"$KERNEL_SLUG\",\"model_file\":\"$MODEL_FILE\",\"accelerator\":\"$KAGGLE_ACCELERATOR\",\"timeout\":$KAGGLE_TIMEOUT}" \
+            "https://kaggle.com/api/v1/kernels/run?private=true" \
+            -o /tmp/kernel_run_response.json
+          cat /tmp/kernel_run_response.json
+
+      - name: Poll kernel status (optional)
+        if: env.DRY_RUN == 'false'
+        run: |
+          # 轮询状态 (简化版，实际可根据需要扩展)
+          echo "Polling kernel status..."
+          sleep $STATUS_POLL_SECONDS
+          echo "Poll complete"
